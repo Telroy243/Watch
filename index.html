@@ -1,0 +1,1235 @@
+
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#090d16">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="Application locale de gestion de groupes et listes éditables avec stockage IndexedDB.">
+    <title>GlassVault - Gestion de Listes & Groupes</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Configuration Tailwind & Styles Glassmorphisme -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        darkbg: '#070b14',
+                        glass: 'rgba(255, 255, 255, 0.04)',
+                        glassHover: 'rgba(255, 255, 255, 0.08)',
+                        glassBorder: 'rgba(255, 255, 255, 0.1)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Styles personnalisés pour le Glassmorphisme et les micro-interactions */
+        body {
+            background-color: #070b14;
+            color: #f1f5f9;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            min-height: 100vh;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Arrière-plan dynamique avec orbes lumineux */
+        .ambient-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -1;
+            overflow: hidden;
+            background: radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.12) 0%, transparent 45%),
+                        radial-gradient(circle at 85% 80%, rgba(139, 92, 246, 0.14) 0%, transparent 50%),
+                        radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.9) 0%, #070b14 100%);
+        }
+
+        /* Cartes Glassmorphisme */
+        .glass-panel {
+            background: rgba(17, 25, 40, 0.65);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.36);
+        }
+
+        .glass-card {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 100%);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-card:hover {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.04) 100%);
+            border-color: rgba(56, 189, 248, 0.35);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+        }
+
+        /* Champs de saisie éditables en ligne */
+        .inline-input {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid transparent;
+            color: #f8fafc;
+            border-radius: 0.5rem;
+            padding: 0.45rem 0.65rem;
+            width: 100%;
+            font-size: 0.875rem;
+            transition: all 0.2s ease;
+        }
+
+        .inline-input:hover {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .inline-input:focus {
+            outline: none;
+            background: rgba(15, 23, 42, 0.85);
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+        }
+
+        /* Personnalisation de la barre de défilement */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        /* Animations fluides */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease forwards;
+        }
+
+        /* Correctif calendrier input date en mode sombre */
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(1) opacity(0.7);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+    <!-- Fond ambiant -->
+    <div class="ambient-bg"></div>
+
+    <!-- Bannière d'installation PWA (Affichée au premier lancement) -->
+    <div id="pwa-install-banner" class="hidden fixed top-0 left-0 right-0 z-50 px-4 pt-3 pb-2 animate-fade-in">
+        <div class="max-w-4xl mx-auto glass-panel rounded-2xl p-3.5 sm:p-4 border border-sky-400/30 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3 w-full sm:w-auto">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shrink-0 shadow-lg shadow-sky-500/20">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-sm font-semibold text-white">Installer l'application</h3>
+                    <p class="text-xs text-slate-300">Accès rapide hors-ligne et stockage local permanent sur votre appareil.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <button id="pwa-dismiss-btn" class="px-3 py-2 text-xs font-medium text-slate-300 hover:text-white rounded-xl hover:bg-white/5 transition">
+                    Plus tard
+                </button>
+                <button id="pwa-install-btn" class="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 rounded-xl shadow-lg shadow-sky-500/25 transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Installer maintenant
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Conteneur Principal -->
+    <div id="app-container" class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 min-h-screen flex flex-col">
+
+        <!-- En-tête Global -->
+        <header class="flex items-center justify-between gap-4 mb-8">
+            <div class="flex items-center gap-3">
+                <!-- Bouton Retour (Visible uniquement dans la vue détail) -->
+                <button id="btn-back-home" class="hidden p-2.5 rounded-xl glass-panel hover:bg-white/10 text-slate-200 transition active:scale-95" title="Retour aux groupes">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </button>
+
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <div id="app-logo" class="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                            </svg>
+                        </div>
+                        <h1 id="header-title" class="text-xl sm:text-2xl font-bold tracking-tight text-white">Mes Groupes</h1>
+                    </div>
+                    <p id="header-subtitle" class="text-xs sm:text-sm text-slate-400 mt-0.5">Stockage local sécurisé IndexedDB</p>
+                </div>
+            </div>
+
+            <!-- Actions de l'en-tête -->
+            <div class="flex items-center gap-2.5">
+                <!-- Indicateur de sauvegarde -->
+                <div id="save-indicator" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium transition-opacity duration-300 opacity-0">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span id="save-text">Enregistré</span>
+                </div>
+
+                <!-- Bouton manuel d'installation dans l'en-tête si non installé -->
+                <button id="header-install-btn" class="hidden p-2.5 rounded-xl glass-panel hover:bg-white/10 text-sky-400 border border-sky-400/20 transition" title="Installer l'application">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                </button>
+
+                <!-- Bouton "+" Ajouter un Groupe (Vue Accueil) -->
+                <button id="btn-add-group" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-medium text-sm shadow-lg shadow-sky-500/25 transition transform active:scale-95">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    <span>Nouveau Groupe</span>
+                </button>
+
+                <!-- Bouton "+" Ajouter une Ligne (Vue Détail) -->
+                <button id="btn-add-row" class="hidden flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-medium text-sm shadow-lg shadow-emerald-500/25 transition transform active:scale-95">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    <span>Ajouter une ligne</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- VUE 1 : ACCUEIL (Liste des Groupes) -->
+        <main id="view-home" class="flex-1 animate-fade-in">
+            <!-- Grille des groupes -->
+            <div id="groups-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                <!-- Les cartes de groupes seront injectées ici -->
+            </div>
+
+            <!-- État vide Accueil -->
+            <div id="empty-groups-state" class="hidden flex flex-col items-center justify-center text-center py-16 px-4 glass-panel rounded-3xl mt-4">
+                <div class="w-16 h-16 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center mb-4 text-sky-400">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
+                    </svg>
+                </div>
+                <h2 class="text-lg font-semibold text-white mb-1">Aucun groupe créé</h2>
+                <p class="text-sm text-slate-400 max-w-md mb-6">Créez votre premier groupe pour organiser vos cartes, soldes, montants ou suivis journaliers hors-ligne.</p>
+                <button onclick="openGroupModal()" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-medium text-sm shadow-lg shadow-sky-500/25 transition flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Créer un groupe
+                </button>
+            </div>
+        </main>
+
+        <!-- VUE 2 : DÉTAIL D'UN GROUPE (Liste Éditable) -->
+        <main id="view-detail" class="hidden flex-1 flex flex-col animate-fade-in">
+            <!-- Barre d'informations du groupe -->
+            <div class="glass-panel rounded-2xl p-4 mb-5 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <span id="detail-type-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/20">
+                        Modèle
+                    </span>
+                    <span id="detail-count-badge" class="text-xs text-slate-400">
+                        0 élément
+                    </span>
+                </div>
+
+                <!-- Totaux dynamiques selon le modèle -->
+                <div id="detail-summary" class="flex items-center gap-4 text-xs sm:text-sm font-medium text-slate-200">
+                    <!-- Injecté dynamiquement -->
+                </div>
+            </div>
+
+            <!-- Conteneur Tableau / Liste Éditable Responsive -->
+            <div class="glass-panel rounded-2xl overflow-hidden flex-1 flex flex-col">
+                <div class="overflow-x-auto w-full">
+                    <table class="w-full text-left border-collapse min-w-[640px]">
+                        <thead>
+                            <tr id="table-headers" class="border-b border-white/10 bg-white/[0.03] text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                <!-- En-têtes injectés dynamiquement selon le type de groupe -->
+                            </tr>
+                        </thead>
+                        <tbody id="table-body" class="divide-y divide-white/[0.06] text-sm">
+                            <!-- Lignes éditables injectées dynamiquement -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- État vide Liste -->
+                <div id="empty-items-state" class="hidden flex flex-col items-center justify-center text-center py-14 px-4">
+                    <p class="text-sm text-slate-400 mb-4">Cette liste est encore vide. Ajoutez une première ligne pour commencer.</p>
+                    <button onclick="addNewRow()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-medium border border-white/10 transition flex items-center gap-2">
+                        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        Ajouter une ligne
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <!-- Pied de page discret -->
+        <footer class="mt-10 pt-4 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+            <span>Données stockées 100% localement sur votre navigateur (IndexedDB)</span>
+            <span id="offline-status" class="flex items-center gap-1.5 text-emerald-400/80">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                Prêt pour usage hors-ligne
+            </span>
+        </footer>
+    </div>
+
+    <!-- MODALE : Créer / Éditer un Groupe -->
+    <div id="modal-group" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
+        <div class="glass-panel rounded-3xl w-full max-w-md p-6 border border-white/15 shadow-2xl">
+            <div class="flex items-center justify-between mb-5">
+                <h2 id="modal-group-title" class="text-lg font-bold text-white">Nouveau Groupe</h2>
+                <button onclick="closeGroupModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="form-group" class="space-y-5">
+                <input type="hidden" id="group-id-input">
+
+                <!-- Nom du groupe -->
+                <div>
+                    <label for="group-name-input" class="block text-xs font-medium text-slate-300 mb-1.5">Nom du groupe</label>
+                    <input type="text" id="group-name-input" required placeholder="Ex: Comptes Bancaires, Locations, Clients..." 
+                           class="w-full px-4 py-3 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 transition">
+                </div>
+
+                <!-- Sélection du modèle de colonnes -->
+                <div id="group-type-selector">
+                    <label class="block text-xs font-medium text-slate-300 mb-2">Structure des colonnes</label>
+                    <div class="grid grid-cols-1 gap-3">
+                        <!-- Option 1 : Carte / Solde -->
+                        <label class="relative flex items-start p-3.5 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] cursor-pointer transition">
+                            <input type="radio" name="groupType" value="card_balance" checked class="mt-1 text-sky-500 focus:ring-sky-500 bg-slate-800 border-white/20">
+                            <div class="ml-3">
+                                <span class="block text-sm font-semibold text-white">Modèle 1 : Carte & Solde</span>
+                                <span class="block text-xs text-slate-400 mt-0.5">Num • Carte • Solde • Date • Note</span>
+                            </div>
+                        </label>
+
+                        <!-- Option 2 : Montant / Nombre de jours -->
+                        <label class="relative flex items-start p-3.5 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] cursor-pointer transition">
+                            <input type="radio" name="groupType" value="amount_days" class="mt-1 text-sky-500 focus:ring-sky-500 bg-slate-800 border-white/20">
+                            <div class="ml-3">
+                                <span class="block text-sm font-semibold text-white">Modèle 2 : Montant & Jours</span>
+                                <span class="block text-xs text-slate-400 mt-0.5">Num • Montant • Nombre de jours • Note</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 pt-2">
+                    <button type="button" onclick="closeGroupModal()" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-white/5 transition">
+                        Annuler
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 shadow-lg shadow-sky-500/25 transition">
+                        Enregistrer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODALE : Confirmation de Suppression (Remplace confirm()) -->
+    <div id="modal-confirm" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
+        <div class="glass-panel rounded-3xl w-full max-w-sm p-6 border border-rose-500/20 shadow-2xl">
+            <div class="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center mb-4">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                </svg>
+            </div>
+            <h3 id="confirm-title" class="text-lg font-bold text-white mb-1">Supprimer cet élément ?</h3>
+            <p id="confirm-message" class="text-sm text-slate-400 mb-6">Cette action est irréversible et supprimera les données de votre appareil.</p>
+            <div class="flex items-center justify-end gap-2.5">
+                <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5 transition">
+                    Annuler
+                </button>
+                <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-500 shadow-lg shadow-rose-600/25 transition">
+                    Supprimer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE : Instructions d'installation manuelle (iOS / Navigateurs sans prompt auto) -->
+    <div id="modal-pwa-guide" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
+        <div class="glass-panel rounded-3xl w-full max-w-md p-6 border border-sky-400/25 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-white">Installer sur votre appareil</h3>
+                <button onclick="document.getElementById('modal-pwa-guide').classList.add('hidden')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="space-y-3 text-sm text-slate-300">
+                <p>Pour installer cette application et l'utiliser en plein écran sans connexion :</p>
+                <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                    <p class="font-semibold text-sky-400">Sur iPhone / iPad (Safari) :</p>
+                    <p class="text-xs text-slate-300">1. Appuyez sur le bouton <strong>Partager</strong> (carré avec flèche vers le haut) en bas de l'écran.</p>
+                    <p class="text-xs text-slate-300">2. Faites défiler et choisissez <strong>« Sur l'écran d'accueil »</strong>.</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                    <p class="font-semibold text-indigo-400">Sur Android / PC (Chrome / Edge) :</p>
+                    <p class="text-xs text-slate-300">Ouvrez le menu du navigateur (<strong>⋮</strong>) et sélectionnez <strong>« Installer l'application »</strong> ou <strong>« Ajouter à l'écran d'accueil »</strong>.</p>
+                </div>
+            </div>
+            <div class="mt-5 flex justify-end">
+                <button onclick="document.getElementById('modal-pwa-guide').classList.add('hidden')" class="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-medium transition">
+                    Compris
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOGIQUE JAVASCRIPT COMPLÈTE (PWA + INDEXEDDB + UI) -->
+    <script>
+        /**
+         * 1. CONFIGURATION PWA MONO-FICHIER (MANIFEST + SERVICE WORKER INLINE)
+         * Permet l'installation sur GitHub Pages et le fonctionnement 100% hors-ligne
+         */
+        (function setupPWA() {
+            // Icône SVG encodée pour le manifeste
+            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#6366f1"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#g)"/><path d="M144 176h224M144 256h224M144 336h144" stroke="#ffffff" stroke-width="40" stroke-linecap="round"/></svg>`;
+            const iconUrl = 'data:image/svg+xml;base64,' + btoa(iconSvg);
+
+            // Création dynamique du Manifeste Web App
+            const manifest = {
+                name: "GlassVault - Gestion de Listes",
+                short_name: "GlassVault",
+                description: "Gestionnaire local de groupes et listes éditables hors-ligne",
+                start_url: window.location.href,
+                display: "standalone",
+                background_color: "#070b14",
+                theme_color: "#070b14",
+                orientation: "any",
+                icons: [
+                    { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+                    { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+                ]
+            };
+
+            const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+            const manifestURL = URL.createObjectURL(manifestBlob);
+            const linkManifest = document.createElement('link');
+            linkManifest.rel = 'manifest';
+            linkManifest.href = manifestURL;
+            document.head.appendChild(linkManifest);
+
+            // Enregistrement du Service Worker via Blob URL pour mise en cache hors-ligne
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+                const swCode = `
+                    const CACHE_NAME = 'glassvault-offline-v1';
+                    const URLS_TO_CACHE = [
+                        self.location.href,
+                        'https://cdn.tailwindcss.com',
+                        'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap'
+                    ];
+
+                    self.addEventListener('install', (event) => {
+                        self.skipWaiting();
+                        event.waitUntil(
+                            caches.open(CACHE_NAME).then((cache) => {
+                                return Promise.allSettled(
+                                    URLS_TO_CACHE.map(url => fetch(url).then(res => cache.put(url, res)).catch(() => {}))
+                                );
+                            })
+                        );
+                    });
+
+                    self.addEventListener('activate', (event) => {
+                        event.waitUntil(clients.claim());
+                    });
+
+                    self.addEventListener('fetch', (event) => {
+                        if (event.request.method !== 'GET') return;
+                        event.respondWith(
+                            caches.match(event.request).then((cachedResponse) => {
+                                const fetchPromise = fetch(event.request).then((networkResponse) => {
+                                    if (networkResponse && networkResponse.status === 200) {
+                                        const responseToCache = networkResponse.clone();
+                                        caches.open(CACHE_NAME).then((cache) => {
+                                            cache.put(event.request, responseToCache);
+                                        });
+                                    }
+                                    return networkResponse;
+                                }).catch(() => cachedResponse);
+                                return cachedResponse || fetchPromise;
+                            })
+                        );
+                    });
+                `;
+                try {
+                    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                    const swUrl = URL.createObjectURL(swBlob);
+                    navigator.serviceWorker.register(swUrl).catch(() => {
+                        // Certains navigateurs restreignent les Blob SW sur sous-chemins, fallback silencieux
+                    });
+                } catch (e) {
+                    console.warn('Service Worker non supporté dans ce contexte:', e);
+                }
+            }
+        })();
+
+        // Gestion de l'invite d'installation PWA
+        let deferredPrompt = null;
+        const installBanner = document.getElementById('pwa-install-banner');
+        const installBtn = document.getElementById('pwa-install-btn');
+        const dismissBtn = document.getElementById('pwa-dismiss-btn');
+        const headerInstallBtn = document.getElementById('header-install-btn');
+
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            if (!isStandalone) {
+                headerInstallBtn.classList.remove('hidden');
+                if (!localStorage.getItem('pwa_banner_dismissed')) {
+                    installBanner.classList.remove('hidden');
+                }
+            }
+        });
+
+        // Au premier lancement, afficher la bannière même si beforeinstallprompt tarde ou sur iOS
+        window.addEventListener('load', () => {
+            if (!isStandalone && !localStorage.getItem('pwa_banner_dismissed')) {
+                setTimeout(() => {
+                    installBanner.classList.remove('hidden');
+                }, 600);
+            }
+            if (!isStandalone) {
+                headerInstallBtn.classList.remove('hidden');
+            }
+        });
+
+        async function triggerInstall() {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    installBanner.classList.add('hidden');
+                    headerInstallBtn.classList.add('hidden');
+                }
+                deferredPrompt = null;
+            } else {
+                // Afficher le guide d'installation manuelle (iOS / Safari / Firefox)
+                document.getElementById('modal-pwa-guide').classList.remove('hidden');
+            }
+        }
+
+        installBtn.addEventListener('click', triggerInstall);
+        headerInstallBtn.addEventListener('click', triggerInstall);
+
+        dismissBtn.addEventListener('click', () => {
+            installBanner.classList.add('hidden');
+            localStorage.setItem('pwa_banner_dismissed', 'true');
+        });
+
+        window.addEventListener('appinstalled', () => {
+            installBanner.classList.add('hidden');
+            headerInstallBtn.classList.add('hidden');
+            deferredPrompt = null;
+        });
+
+
+        /**
+         * 2. COUCHE BASE DE DONNÉES INDEXEDDB (STOCKAGE PERMANENT LOCAL)
+         */
+        const DB_NAME = 'GlassVaultDB';
+        const DB_VERSION = 1;
+        let db = null;
+
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+                request.onupgradeneeded = (event) => {
+                    const database = event.target.result;
+                    if (!database.objectStoreNames.contains('groups')) {
+                        database.createObjectStore('groups', { keyPath: 'id' });
+                    }
+                    if (!database.objectStoreNames.contains('items')) {
+                        const itemStore = database.createObjectStore('items', { keyPath: 'id' });
+                        itemStore.createIndex('groupId', 'groupId', { unique: false });
+                    }
+                };
+
+                request.onsuccess = (event) => {
+                    db = event.target.result;
+                    resolve(db);
+                };
+
+                request.onerror = (event) => {
+                    reject(event.target.error);
+                };
+            });
+        }
+
+        // Opérations génériques IndexedDB
+        function dbGetAll(storeName) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                const req = store.getAll();
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        function dbGetItemsByGroup(groupId) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('items', 'readonly');
+                const store = tx.objectStore('items');
+                const index = store.index('groupId');
+                const req = index.getAll(groupId);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        function dbPut(storeName, data) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const req = store.put(data);
+                req.onsuccess = () => {
+                    flashSaveIndicator();
+                    resolve(req.result);
+                };
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        function dbDelete(storeName, id) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const req = store.delete(id);
+                req.onsuccess = () => {
+                    flashSaveIndicator();
+                    resolve();
+                };
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function dbDeleteGroupAndItems(groupId) {
+            const items = await dbGetItemsByGroup(groupId);
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(['groups', 'items'], 'readwrite');
+                tx.objectStore('groups').delete(groupId);
+                const itemStore = tx.objectStore('items');
+                items.forEach(item => itemStore.delete(item.id));
+                tx.oncomplete = () => {
+                    flashSaveIndicator();
+                    resolve();
+                };
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        // Indicateur visuel discret de sauvegarde
+        let saveTimeout = null;
+        function flashSaveIndicator() {
+            const indicator = document.getElementById('save-indicator');
+            indicator.classList.remove('opacity-0');
+            indicator.classList.add('opacity-100');
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                indicator.classList.remove('opacity-100');
+                indicator.classList.add('opacity-0');
+            }, 1500);
+        }
+
+
+        /**
+         * 3. ÉTAT DE L'APPLICATION & LOGIQUE INTERFACE
+         */
+        let currentView = 'home'; // 'home' | 'detail'
+        let activeGroup = null;
+        let groupsList = [];
+        let activeItems = [];
+        let openMenuGroupId = null;
+
+        // Éléments DOM principaux
+        const viewHome = document.getElementById('view-home');
+        const viewDetail = document.getElementById('view-detail');
+        const btnBackHome = document.getElementById('btn-back-home');
+        const appLogo = document.getElementById('app-logo');
+        const headerTitle = document.getElementById('header-title');
+        const headerSubtitle = document.getElementById('header-subtitle');
+        const btnAddGroup = document.getElementById('btn-add-group');
+        const btnAddRow = document.getElementById('btn-add-row');
+
+        // Fermer les menus burger au clic extérieur
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.burger-container')) {
+                closeAllBurgerMenus();
+            }
+        });
+
+        function closeAllBurgerMenus() {
+            document.querySelectorAll('.burger-dropdown').forEach(el => el.classList.add('hidden'));
+            openMenuGroupId = null;
+        }
+
+        // Navigation entre Accueil et Détail d'un groupe
+        async function showHomeView() {
+            currentView = 'home';
+            activeGroup = null;
+            viewDetail.classList.add('hidden');
+            viewHome.classList.remove('hidden');
+            btnBackHome.classList.add('hidden');
+            appLogo.classList.remove('hidden');
+            btnAddRow.classList.add('hidden');
+            btnAddGroup.classList.remove('hidden');
+
+            headerTitle.textContent = 'Mes Groupes';
+            headerSubtitle.textContent = 'Stockage local sécurisé IndexedDB';
+            await renderGroups();
+        }
+
+        async function showDetailView(group) {
+            currentView = 'detail';
+            activeGroup = group;
+            viewHome.classList.add('hidden');
+            viewDetail.classList.remove('hidden');
+            btnBackHome.classList.remove('hidden');
+            appLogo.classList.add('hidden');
+            btnAddGroup.classList.add('hidden');
+            btnAddRow.classList.remove('hidden');
+
+            headerTitle.textContent = group.name;
+            headerSubtitle.textContent = group.type === 'card_balance' 
+                ? 'Modèle : Num • Carte • Solde • Date • Note' 
+                : 'Modèle : Num • Montant • Nombre de jours • Note';
+
+            document.getElementById('detail-type-badge').textContent = group.type === 'card_balance'
+                ? 'Carte / Solde'
+                : 'Montant / Jours';
+
+            await renderGroupItems();
+        }
+
+        btnBackHome.addEventListener('click', showHomeView);
+
+
+        /**
+         * 4. GESTION DES GROUPES (ACCUEIL)
+         */
+        async function renderGroups() {
+            groupsList = await dbGetAll('groups');
+            groupsList.sort((a, b) => b.createdAt - a.createdAt);
+
+            const allItems = await dbGetAll('items');
+            const countsByGroup = {};
+            allItems.forEach(item => {
+                countsByGroup[item.groupId] = (countsByGroup[item.groupId] || 0) + 1;
+            });
+
+            const grid = document.getElementById('groups-grid');
+            const emptyState = document.getElementById('empty-groups-state');
+            grid.innerHTML = '';
+
+            if (groupsList.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            groupsList.forEach(group => {
+                const count = countsByGroup[group.id] || 0;
+                const isCardModel = group.type === 'card_balance';
+
+                const card = document.createElement('div');
+                card.className = 'glass-card rounded-2xl p-5 relative cursor-pointer flex flex-col justify-between min-h-[145px] group';
+                card.onclick = (e) => {
+                    if (!e.target.closest('.burger-container')) {
+                        showDetailView(group);
+                    }
+                };
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="pr-2">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium mb-2.5 ${
+                                isCardModel 
+                                    ? 'bg-sky-500/15 text-sky-300 border border-sky-400/20' 
+                                    : 'bg-violet-500/15 text-violet-300 border border-violet-400/20'
+                            }">
+                                ${isCardModel ? 'Num • Carte • Solde • Date • Note' : 'Num • Montant • Jours • Note'}
+                            </span>
+                            <h3 class="text-base sm:text-lg font-bold text-white group-hover:text-sky-300 transition line-clamp-1">
+                                ${escapeHTML(group.name)}
+                            </h3>
+                        </div>
+
+                        <!-- Menu Burger (Éditer / Supprimer) -->
+                        <div class="burger-container relative shrink-0">
+                            <button type="button" onclick="toggleBurgerMenu('${group.id}', event)" 
+                                    class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition" 
+                                    aria-label="Options du groupe">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                                </svg>
+                            </button>
+
+                            <div id="burger-menu-${group.id}" class="burger-dropdown hidden absolute right-0 mt-1.5 w-40 glass-panel rounded-xl py-1.5 z-30 border border-white/15 shadow-2xl">
+                                <button type="button" onclick="editGroup('${group.id}', event)" 
+                                        class="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-200 hover:bg-white/10 flex items-center gap-2 transition">
+                                    <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                    </svg>
+                                    Éditer le nom
+                                </button>
+                                <button type="button" onclick="confirmDeleteGroup('${group.id}', '${escapeAttr(group.name)}', event)" 
+                                        class="w-full px-3.5 py-2 text-left text-xs font-medium text-rose-400 hover:bg-rose-500/15 flex items-center gap-2 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                    </svg>
+                                    Supprimer
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-4 mt-2 border-t border-white/5 text-xs text-slate-400">
+                        <span>${count} ${count > 1 ? 'lignes' : 'ligne'}</span>
+                        <span class="inline-flex items-center gap-1 text-sky-400 font-medium group-hover:translate-x-0.5 transition">
+                            Ouvrir
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </span>
+                    </div>
+                `;
+
+                grid.appendChild(card);
+            });
+        }
+
+        function toggleBurgerMenu(groupId, event) {
+            event.stopPropagation();
+            const targetMenu = document.getElementById(`burger-menu-${groupId}`);
+            const isHidden = targetMenu.classList.contains('hidden');
+            closeAllBurgerMenus();
+            if (isHidden) {
+                targetMenu.classList.remove('hidden');
+                openMenuGroupId = groupId;
+            }
+        }
+
+        // Modale Création / Édition de groupe
+        const modalGroup = document.getElementById('modal-group');
+        const formGroup = document.getElementById('form-group');
+        const groupIdInput = document.getElementById('group-id-input');
+        const groupNameInput = document.getElementById('group-name-input');
+        const groupTypeSelector = document.getElementById('group-type-selector');
+
+        btnAddGroup.addEventListener('click', () => openGroupModal());
+
+        function openGroupModal(groupToEdit = null) {
+            closeAllBurgerMenus();
+            if (groupToEdit) {
+                document.getElementById('modal-group-title').textContent = 'Éditer le groupe';
+                groupIdInput.value = groupToEdit.id;
+                groupNameInput.value = groupToEdit.name;
+                // On masque le changement de structure pour préserver l'intégrité des colonnes existantes
+                groupTypeSelector.classList.add('hidden');
+            } else {
+                document.getElementById('modal-group-title').textContent = 'Nouveau Groupe';
+                groupIdInput.value = '';
+                groupNameInput.value = '';
+                groupTypeSelector.classList.remove('hidden');
+                document.querySelector('input[name="groupType"][value="card_balance"]').checked = true;
+            }
+            modalGroup.classList.remove('hidden');
+            setTimeout(() => groupNameInput.focus(), 50);
+        }
+
+        function closeGroupModal() {
+            modalGroup.classList.add('hidden');
+        }
+
+        function editGroup(groupId, event) {
+            event.stopPropagation();
+            const group = groupsList.find(g => g.id === groupId);
+            if (group) openGroupModal(group);
+        }
+
+        formGroup.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = groupNameInput.value.trim();
+            if (!name) return;
+
+            const existingId = groupIdInput.value;
+            if (existingId) {
+                const group = groupsList.find(g => g.id === existingId);
+                if (group) {
+                    group.name = name;
+                    await dbPut('groups', group);
+                }
+            } else {
+                const selectedType = document.querySelector('input[name="groupType"]:checked').value;
+                const newGroup = {
+                    id: 'grp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                    name: name,
+                    type: selectedType,
+                    createdAt: Date.now()
+                };
+                await dbPut('groups', newGroup);
+            }
+
+            closeGroupModal();
+            await renderGroups();
+        });
+
+        // Confirmation de suppression de groupe
+        function confirmDeleteGroup(groupId, groupName, event) {
+            event.stopPropagation();
+            closeAllBurgerMenus();
+            openConfirmModal(
+                `Supprimer « ${groupName} » ?`,
+                'Toutes les lignes enregistrées dans ce groupe seront définitivement effacées.',
+                async () => {
+                    await dbDeleteGroupAndItems(groupId);
+                    await renderGroups();
+                }
+            );
+        }
+
+
+        /**
+         * 5. LISTE ÉDITABLE PAR LIGNE (VUE DÉTAIL D'UN GROUPE)
+         */
+        async function renderGroupItems() {
+            if (!activeGroup) return;
+            activeItems = await dbGetItemsByGroup(activeGroup.id);
+            activeItems.sort((a, b) => a.createdAt - b.createdAt);
+
+            const headersRow = document.getElementById('table-headers');
+            const tbody = document.getElementById('table-body');
+            const emptyState = document.getElementById('empty-items-state');
+
+            // Configuration des en-têtes selon le modèle du groupe
+            if (activeGroup.type === 'card_balance') {
+                headersRow.innerHTML = `
+                    <th class="py-3.5 px-3 w-20">Num</th>
+                    <th class="py-3.5 px-3 min-w-[150px]">Carte</th>
+                    <th class="py-3.5 px-3 min-w-[120px]">Solde</th>
+                    <th class="py-3.5 px-3 min-w-[140px]">Date</th>
+                    <th class="py-3.5 px-3 min-w-[180px]">Note</th>
+                    <th class="py-3.5 px-3 w-12 text-center"></th>
+                `;
+            } else {
+                headersRow.innerHTML = `
+                    <th class="py-3.5 px-3 w-20">Num</th>
+                    <th class="py-3.5 px-3 min-w-[140px]">Montant</th>
+                    <th class="py-3.5 px-3 min-w-[140px]">Nombre de jours</th>
+                    <th class="py-3.5 px-3 min-w-[200px]">Note</th>
+                    <th class="py-3.5 px-3 w-12 text-center"></th>
+                `;
+            }
+
+            tbody.innerHTML = '';
+
+            if (activeItems.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                activeItems.forEach(item => {
+                    tbody.appendChild(createRowElement(item));
+                });
+            }
+
+            updateDetailSummary();
+        }
+
+        function createRowElement(item) {
+            const tr = document.createElement('tr');
+            tr.className = 'hover:bg-white/[0.02] transition group';
+            tr.dataset.id = item.id;
+
+            if (activeGroup.type === 'card_balance') {
+                tr.innerHTML = `
+                    <td class="p-2">
+                        <input type="text" value="${escapeAttr(item.num)}" placeholder="1" 
+                               oninput="updateItemField('${item.id}', 'num', this.value)"
+                               class="inline-input font-medium text-sky-300 text-center">
+                    </td>
+                    <td class="p-2">
+                        <input type="text" value="${escapeAttr(item.carte)}" placeholder="Nom / N° carte" 
+                               oninput="updateItemField('${item.id}', 'carte', this.value)"
+                               class="inline-input">
+                    </td>
+                    <td class="p-2">
+                        <input type="number" step="any" value="${escapeAttr(item.solde)}" placeholder="0.00" 
+                               oninput="updateItemField('${item.id}', 'solde', this.value)"
+                               class="inline-input font-semibold text-emerald-300">
+                    </td>
+                    <td class="p-2">
+                        <input type="date" value="${escapeAttr(item.date)}" 
+                               oninput="updateItemField('${item.id}', 'date', this.value)"
+                               class="inline-input text-slate-300">
+                    </td>
+                    <td class="p-2">
+                        <input type="text" value="${escapeAttr(item.note)}" placeholder="Ajouter une note..." 
+                               oninput="updateItemField('${item.id}', 'note', this.value)"
+                               class="inline-input text-slate-300">
+                    </td>
+                    <td class="p-2 text-center">
+                        <button type="button" onclick="deleteRow('${item.id}')" title="Supprimer la ligne"
+                                class="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                            </svg>
+                        </button>
+                    </td>
+                `;
+            } else {
+                tr.innerHTML = `
+                    <td class="p-2">
+                        <input type="text" value="${escapeAttr(item.num)}" placeholder="1" 
+                               oninput="updateItemField('${item.id}', 'num', this.value)"
+                               class="inline-input font-medium text-violet-300 text-center">
+                    </td>
+                    <td class="p-2">
+                        <input type="number" step="any" value="${escapeAttr(item.montant)}" placeholder="0.00" 
+                               oninput="updateItemField('${item.id}', 'montant', this.value)"
+                               class="inline-input font-semibold text-emerald-300">
+                    </td>
+                    <td class="p-2">
+                        <input type="number" step="1" value="${escapeAttr(item.jours)}" placeholder="0" 
+                               oninput="updateItemField('${item.id}', 'jours', this.value)"
+                               class="inline-input text-sky-300">
+                    </td>
+                    <td class="p-2">
+                        <input type="text" value="${escapeAttr(item.note)}" placeholder="Ajouter une note..." 
+                               oninput="updateItemField('${item.id}', 'note', this.value)"
+                               class="inline-input text-slate-300">
+                    </td>
+                    <td class="p-2 text-center">
+                        <button type="button" onclick="deleteRow('${item.id}')" title="Supprimer la ligne"
+                                class="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                            </svg>
+                        </button>
+                    </td>
+                `;
+            }
+
+            return tr;
+        }
+
+        // Ajouter une nouvelle ligne éditable
+        async function addNewRow() {
+            if (!activeGroup) return;
+
+            // Calcul automatique du prochain numéro
+            const nextNum = activeItems.length + 1;
+            const today = new Date().toISOString().split('T')[0];
+
+            const newItem = {
+                id: 'itm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                groupId: activeGroup.id,
+                num: String(nextNum),
+                carte: '',
+                solde: '',
+                date: today,
+                montant: '',
+                jours: '',
+                note: '',
+                createdAt: Date.now()
+            };
+
+            await dbPut('items', newItem);
+            activeItems.push(newItem);
+
+            const tbody = document.getElementById('table-body');
+            document.getElementById('empty-items-state').classList.add('hidden');
+            const rowEl = createRowElement(newItem);
+            tbody.appendChild(rowEl);
+            updateDetailSummary();
+
+            // Focus automatique sur le deuxième champ de la nouvelle ligne
+            const inputs = rowEl.querySelectorAll('input');
+            if (inputs[1]) inputs[1].focus();
+        }
+
+        btnAddRow.addEventListener('click', addNewRow);
+
+        // Mise à jour instantanée dans IndexedDB à chaque frappe (avec anti-rebond léger)
+        const saveTimers = {};
+        function updateItemField(itemId, field, value) {
+            const item = activeItems.find(i => i.id === itemId);
+            if (!item) return;
+
+            item[field] = value;
+            updateDetailSummary();
+
+            clearTimeout(saveTimers[itemId]);
+            saveTimers[itemId] = setTimeout(() => {
+                dbPut('items', item);
+            }, 250);
+        }
+
+        // Suppression d'une ligne
+        async function deleteRow(itemId) {
+            await dbDelete('items', itemId);
+            activeItems = activeItems.filter(i => i.id !== itemId);
+            const rowEl = document.querySelector(`tr[data-id="${itemId}"]`);
+            if (rowEl) rowEl.remove();
+
+            if (activeItems.length === 0) {
+                document.getElementById('empty-items-state').classList.remove('hidden');
+            }
+            updateDetailSummary();
+        }
+
+        // Mise à jour des totaux en temps réel
+        function updateDetailSummary() {
+            const count = activeItems.length;
+            document.getElementById('detail-count-badge').textContent = `${count} ${count > 1 ? 'éléments' : 'élément'}`;
+
+            const summaryContainer = document.getElementById('detail-summary');
+            if (activeGroup.type === 'card_balance') {
+                const totalSolde = activeItems.reduce((sum, item) => sum + (parseFloat(item.solde) || 0), 0);
+                summaryContainer.innerHTML = `
+                    <div class="px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
+                        Total Solde : <span class="font-bold">${totalSolde.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    </div>
+                `;
+            } else {
+                const totalMontant = activeItems.reduce((sum, item) => sum + (parseFloat(item.montant) || 0), 0);
+                const totalJours = activeItems.reduce((sum, item) => sum + (parseInt(item.jours, 10) || 0), 0);
+                summaryContainer.innerHTML = `
+                    <div class="px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
+                        Total Montant : <span class="font-bold">${totalMontant.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    </div>
+                    <div class="px-3 py-1 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-300">
+                        Total Jours : <span class="font-bold">${totalJours}</span>
+                    </div>
+                `;
+            }
+        }
+
+
+        /**
+         * 6. UTILITAIRES MODALE DE CONFIRMATION & ÉCHAPPEMENT HTML
+         */
+        const modalConfirm = document.getElementById('modal-confirm');
+        let confirmCallback = null;
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            modalConfirm.classList.remove('hidden');
+        }
+
+        document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+            modalConfirm.classList.add('hidden');
+            confirmCallback = null;
+        });
+
+        document.getElementById('confirm-ok-btn').addEventListener('click', async () => {
+            modalConfirm.classList.add('hidden');
+            if (confirmCallback) {
+                await confirmCallback();
+                confirmCallback = null;
+            }
+        });
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function escapeAttr(str) {
+            if (str === undefined || str === null) return '';
+            return String(str).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        // Surveillance réseau pour indicateur hors-ligne
+        function updateOnlineStatus() {
+            const statusEl = document.getElementById('offline-status');
+            if (navigator.onLine) {
+                statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> En ligne • Synchro locale active`;
+                statusEl.className = 'flex items-center gap-1.5 text-emerald-400/80';
+            } else {
+                statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Mode hors-ligne actif`;
+                statusEl.className = 'flex items-center gap-1.5 text-amber-400';
+            }
+        }
+        window.addEventListener('online', updateOnlineStatus);
+        window.addEventListener('offline', updateOnlineStatus);
+
+
+        /**
+         * 7. INITIALISATION AU CHARGEMENT
+         */
+        window.addEventListener('DOMContentLoaded', async () => {
+            try {
+                await initDB();
+                updateOnlineStatus();
+                await showHomeView();
+            } catch (err) {
+                console.error('Erreur initialisation IndexedDB:', err);
+            }
+        });
+    </script>
+</body>
+</html>
